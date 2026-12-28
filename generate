@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+read -r sha digest version < upstream
+[[ $sha =~ ^[a-f0-9]{40}$ && $digest =~ ^[a-f0-9]{64}$ && $version =~ ^[0-9]+(\.[0-9]+)*\.r[0-9]+$ ]]
+for suffix in '' -uv -appimage; do
+    name=samurai-mod-manager$suffix
+    mkdir -p "dist/$name"
+    {
+        echo "pkgname=$name"
+        echo "pkgver=$version"
+        echo "_commit=$sha"
+        echo "_sha256=$digest"
+        cat recipes/common
+        if [[ $suffix ]]; then
+            echo "provides=(\"samurai-mod-manager=\$pkgver\")"
+            echo "conflicts=('samurai-mod-manager')"
+        fi
+        variant=${suffix#-}
+        cat "recipes/${variant:-native}"
+    } > "dist/$name/PKGBUILD"
+done

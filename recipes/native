@@ -1,0 +1,11 @@
+arch=('any')
+depends+=('python>=3.11' 'python-gobject' 'gtk4>=4.12')
+
+package() {
+    _desktop
+    install -d "$pkgdir/usr/lib/samurai-mm"
+    cp -r "$_root/samurai_mm" "$pkgdir/usr/lib/samurai-mm/"
+    _launchers 'module=samurai_mm
+[ "${0##*/}" = samurai-mm-gui ] && module=samurai_mm.gui
+PYTHONPATH=/usr/lib/samurai-mm exec /usr/bin/python -P -m "$module" "$@"'
+}

@@ -1,0 +1,35 @@
+pkgrel=1
+pkgdesc='Mod manager for Cyberpunk 2077 on Linux'
+url='https://github.com/ptm4/cyberpunk2077-mod-manager-linux'
+license=('GPL-3.0-or-later')
+arch=('x86_64')
+depends=('7zip')
+optdepends=('unrar: Extract additional RAR formats' 'protontricks: Install Windows runtimes')
+source=("samurai-$_commit.tar.gz::$url/archive/$_commit.tar.gz")
+sha256sums=("$_sha256")
+_root="cyberpunk2077-mod-manager-linux-$_commit"
+_id=io.github.ptm4.SamuraiModManager
+
+_desktop() {
+    install -Dm644 "$_root/samurai_mm/data/icon.png" "$pkgdir/usr/share/pixmaps/$_id.png"
+    install -d "$pkgdir/usr/share/applications"
+    cat > "$pkgdir/usr/share/applications/$_id.desktop" <<ENTRY
+[Desktop Entry]
+Type=Application
+Name=Samurai Mod Manager
+Exec=samurai-mm-gui
+Icon=$_id
+Terminal=false
+Categories=Game;
+StartupWMClass=$_id
+ENTRY
+}
+
+_launchers() {
+    local name
+    install -d "$pkgdir/usr/bin"
+    for name in samurai-mm samurai-mm-gui; do
+        printf '#!/bin/sh\n%s\n' "$1" > "$pkgdir/usr/bin/$name"
+        chmod 755 "$pkgdir/usr/bin/$name"
+    done
+}

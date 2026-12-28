@@ -1,0 +1,86 @@
+name: Arch packages
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  target:
+    runs-on: ubuntu-latest
+    outputs:
+      pin: ${{ steps.target.outputs.pin }}
+      build: ${{ steps.target.outputs.build }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ $GITHUB_EVENT_NAME == schedule || $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+            bash ci/update
+          fi
+          bash generate
+          echo "pin=$(cat upstream)" >> "$GITHUB_OUTPUT"
+          if [[ $GITHUB_EVENT_NAME != schedule ]] || ! git diff --quiet -- upstream; then
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    needs: target
+    if: needs.target.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [samurai-mod-manager, samurai-mod-manager-uv, samurai-mod-manager-appimage]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build, install and exercise CLI and GTK
+        env:
+          PIN: ${{ needs.target.outputs.pin }}
+        run: |
+          echo "$PIN" > upstream
+          bash ci/test "${{ matrix.package }}"
+
+  publish:
+    needs: [target, test]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency: aur-publish
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Commit the tested upstream revision
+        env:
+          PIN: ${{ needs.target.outputs.pin }}
+        run: |
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
+          echo "$PIN" > upstream
+          if ! git diff --quiet -- upstream; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m "Update Samurai to ${PIN:0:12}" -- upstream
+            git push origin HEAD:main
+          fi
+      - name: Publish tested recipes to the AUR
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          eval "$(ssh-agent -s)"
+          trap 'ssh-agent -k' EXIT
+          ssh-add - <<< "$AUR_SSH_PRIVATE_KEY"
+          unset AUR_SSH_PRIVATE_KEY
+          bash ci/publish

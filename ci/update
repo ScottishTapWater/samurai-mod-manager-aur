@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+repo=ptm4/cyberpunk2077-mod-manager-linux
+read -r old _ version < upstream
+sha=$(gh api "repos/$repo/commits/main" --jq .sha)
+[[ $sha =~ ^[a-f0-9]{40}$ ]]
+if [[ $sha == "$old" ]]; then
+    echo "Already tracking $sha"
+    exit 0
+fi
+digest=$(curl -fsSL --retry 3 "https://github.com/$repo/archive/$sha.tar.gz" | sha256sum | cut -d' ' -f1)
+release=$(gh api "repos/$repo/contents/samurai_mm/__init__.py?ref=$sha" -H 'Accept: application/vnd.github.raw+json' |
+    sed -nE 's/^__version__ = "([0-9]+(\.[0-9]+)*)".*/\1/p')
+[[ $release =~ ^[0-9]+(\.[0-9]+)*$ ]]
+next="$release.r$((${version##*.r} + 1))"
+[[ $(printf '%s\n' "$version" "$next" | sort -V | head -1) == "$version" ]]
+printf '%s %s %s\n' "$sha" "$digest" "$next" > upstream

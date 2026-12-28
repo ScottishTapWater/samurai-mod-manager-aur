@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+useradd -m tester
+pacman -Syu --needed --noconfirm xorg-server-xvfb xorg-xauth xdotool desktop-file-utils ttf-dejavu
+pacman -U --noconfirm /packages/*.pkg.tar.zst
+desktop-file-validate /usr/share/applications/io.github.ptm4.SamuraiModManager.desktop
+cd /home/tester
+runuser -u tester -- env APPIMAGE_EXTRACT_AND_RUN=1 GSK_RENDERER=cairo xvfb-run -a bash -ec '
+    samurai-mm --version
+    samurai-mm --help | grep -q -- --game
+    samurai-mm-gui &
+    pid=$!
+    trap "kill $pid" EXIT
+    timeout 30 xdotool search --sync --onlyvisible --name "Samurai"
+    kill -0 "$pid"
+'

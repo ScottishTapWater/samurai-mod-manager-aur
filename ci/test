@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+bash generate
+out=$(mktemp -d)
+builder=$(docker create -v "$PWD/dist/$1:/input:ro" -v "$PWD/ci:/ci:ro" archlinux:base-devel bash /ci/build)
+trap 'docker rm -f "$builder" >/dev/null; rm -rf "$out"' EXIT
+docker start -a "$builder"
+docker cp "$builder:/out/." "$out"
+docker run --rm -v "$out:/packages:ro" -v "$PWD/ci:/ci:ro" archlinux:base bash /ci/smoke

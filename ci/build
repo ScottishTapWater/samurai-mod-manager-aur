@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+useradd -m builder
+cd /home/builder
+cp /input/PKGBUILD .
+runuser -u builder -- makepkg --printsrcinfo > .SRCINFO
+mapfile -t deps < <(awk '$1 == "depends" || $1 == "makedepends" {sub(/[<>=].*/, "", $3);print $3}' .SRCINFO)
+pacman -Syu --noconfirm --needed "${deps[@]}"
+runuser -u builder -- makepkg --noconfirm
+if grep -qx 'pkgname=samurai-mod-manager' PKGBUILD; then
+    (cd src/cyberpunk2077-mod-manager-linux-*
+     runuser -u builder -- python -m unittest discover -s dev/tests)
+fi
+mkdir /out
+cp samurai-mod-manager-*.pkg.tar.zst /out/
